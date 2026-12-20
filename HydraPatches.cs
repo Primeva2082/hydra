@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -92,6 +93,36 @@ internal static class HydraPatches
 			{
 				sqrGForces /= 5f;
 			}
+		}
+	}
+
+	[HarmonyPatch(typeof(FactionHQ), "DeployAIAircraft")]
+	private static class AIAircraftLimitPatch
+	{
+		private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+		{
+			List<CodeInstruction> list = new List<CodeInstruction>(instructions);
+			for (int i = 0; i < list.Count - 1; i++)
+			{
+				if (list[i].Calls(AccessTools.PropertyGetter(typeof(List<Aircraft>), "Count")) && list[i + 1].opcode == OpCodes.Conv_R4)
+				{
+					list[i].opcode = OpCodes.Call;
+					list[i].operand = AccessTools.Method(typeof(AIAircraftLimitPatch), "Slots");
+					list[i + 1].opcode = OpCodes.Nop;
+					break;
+				}
+			}
+			return list;
+		}
+
+		private static float Slots(List<Aircraft> aircraft)
+		{
+			float slots = 0f;
+			foreach (Aircraft item in aircraft)
+			{
+				slots += ((Object)(object)item != (Object)null && (Object)(object)item.definition != (Object)null && ((UnitDefinition)item.definition).jsonKey == "P_MiniDrone1") ? 0.25f : 1f;
+			}
+			return slots;
 		}
 	}
 
