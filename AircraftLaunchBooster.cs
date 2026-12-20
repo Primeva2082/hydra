@@ -74,7 +74,40 @@ public class AircraftLaunchBooster : MonoBehaviour
 	[SerializeField]
 	private float separationAftAccel = 6f;
 
+	[SerializeField]
+	private List<string> skipHangarUnitJson;
+
+	[SerializeField]
+	private Transform[] foldPivots;
+
+	[SerializeField]
+	private float foldAngle = 135f;
+
+	[SerializeField]
+	private float unfoldTime = 0.6f;
+
+	private readonly List<FoldedPart> foldedParts = new List<FoldedPart>();
+
+	private float unfoldProgress = -1f;
+
+	private struct FoldedPart
+	{
+		public Transform source;
+
+		public Renderer sourceRenderer;
+
+		public Transform clone;
+
+		public Renderer cloneRenderer;
+
+		public Transform pivot;
+
+		public float sign;
+	}
+
 	private static readonly Dictionary<Aircraft, int> attachedSleds = new Dictionary<Aircraft, int>();
+
+	private static readonly Dictionary<Aircraft, string> spawnHangarKeys = new Dictionary<Aircraft, string>();
 
 	private bool registered;
 
@@ -113,18 +146,22 @@ public class AircraftLaunchBooster : MonoBehaviour
 			return;
 		}
 		aircraftMass = ((UnitDefinition)aircraft.definition).mass;
-		if ((Object)(object)aircraft.NetworkspawningHangar != (Object)null)
+		if (TryGetSpawnHangarKey(aircraft, out var key))
 		{
-			Hangar networkspawningHangar = aircraft.NetworkspawningHangar;
-			if (delayHangarUnitJson != null && delayHangarUnitJson.Contains(networkspawningHangar.attachedUnit?.definition?.jsonKey))
+			aircraft.NetworkspawningHangar = null;
+			if (skipHangarUnitJson != null && skipHangarUnitJson.Contains(key))
+			{
+				Object.Destroy((Object)(object)((Component)this).gameObject);
+				return;
+			}
+			if (delayHangarUnitJson != null && delayHangarUnitJson.Contains(key))
 			{
 				delayTimer = delayTimerForHangarUnit;
 			}
-			if (objectsToShowAfterLaunchCompatibleHangarUnitJson != null && !objectsToShowAfterLaunchCompatibleHangarUnitJson.Contains(networkspawningHangar.attachedUnit?.definition?.jsonKey))
+			if (objectsToShowAfterLaunchCompatibleHangarUnitJson != null && !objectsToShowAfterLaunchCompatibleHangarUnitJson.Contains(key))
 			{
 				objectsToShowAfterLaunch = new List<Renderer>();
 			}
-			aircraft.NetworkspawningHangar = null;
 		}
 		initialYawAngle = ((Component)this).transform.eulerAngles.y;
 		bool spawnedInPosition = aircraft.spawnedInPosition;
@@ -152,6 +189,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 						item.enabled = false;
 					}
 				}
+				CreateFoldedParts();
 			}
 			if (delayTimer <= 0f)
 			{
@@ -214,6 +252,34 @@ public class AircraftLaunchBooster : MonoBehaviour
 		}
 		afterFireTimer = afterFireDelay;
 		hasExecutedAfterFire = false;
+	}
+
+	public static bool TryGetSpawnHangarKey(Aircraft aircraft, out string key)
+	{
+		key = null;
+		if ((Object)(object)aircraft == (Object)null)
+		{
+			return false;
+		}
+		if ((Object)(object)aircraft.NetworkspawningHangar != (Object)null)
+		{
+			List<Aircraft> list = new List<Aircraft>();
+			foreach (Aircraft key2 in spawnHangarKeys.Keys)
+			{
+				if ((Object)(object)key2 == (Object)null)
+				{
+					list.Add(key2);
+				}
+			}
+			foreach (Aircraft item in list)
+			{
+				spawnHangarKeys.Remove(item);
+			}
+			key = aircraft.NetworkspawningHangar.attachedUnit?.definition?.jsonKey;
+			spawnHangarKeys[aircraft] = key;
+			return true;
+		}
+		return spawnHangarKeys.TryGetValue(aircraft, out key);
 	}
 
 	public static bool IsSledAttached(Aircraft aircraft)
@@ -300,9 +366,128 @@ public class AircraftLaunchBooster : MonoBehaviour
 		aircraftRb.AddTorque(val5, (ForceMode)0);
 	}
 
+	private void CreateFoldedParts()
+	{
+		if (foldPivots == null || foldPivots.Length == 0)
+		{
+			return;
+		}
+		Transform transform = ((Component)aircraft).transform;
+		foreach (Renderer item in objectsToShowAfterLaunch)
+		{
+			MeshFilter meshFilter = default(MeshFilter);
+			if (!(item is MeshRenderer) || !((Component)item).TryGetComponent<MeshFilter>(out meshFilter) || (Object)(object)meshFilter.sharedMesh == (Object)null)
+			{
+				continue;
+			}
+			Transform transform2 = ((Component)item).transform;
+			float x = transform.InverseTransformPoint(transform2.TransformPoint(meshFilter.sharedMesh.bounds.center)).x;
+			Transform val = null;
+			float num = float.MaxValue;
+			Transform[] array = foldPivots;
+			foreach (Transform val2 in array)
+			{
+				if (!((Object)(object)val2 == (Object)null))
+				{
+					float x2 = transform.InverseTransformPoint(val2.position).x;
+					if (Mathf.Sign(x2) == Mathf.Sign(x) && Mathf.Abs(x2 - x) < num)
+					{
+						num = Mathf.Abs(x2 - x);
+						val = val2;
+					}
+				}
+			}
+			if (!((Object)(object)val == (Object)null))
+			{
+				GameObject val3 = new GameObject(((Object)item).name + "_folded");
+				val3.layer = ((Component)item).gameObject.layer;
+				val3.transform.SetParent(transform, false);
+				val3.AddComponent<MeshFilter>().sharedMesh = meshFilter.sharedMesh;
+				MeshRenderer val4 = val3.AddComponent<MeshRenderer>();
+				((Renderer)val4).shadowCastingMode = item.shadowCastingMode;
+				((Renderer)val4).sharedMaterials = item.sharedMaterials;
+				foldedParts.Add(new FoldedPart
+				{
+					source = transform2,
+					sourceRenderer = item,
+					clone = val3.transform,
+					cloneRenderer = (Renderer)(object)val4,
+					pivot = val,
+					sign = Mathf.Sign(transform.InverseTransformPoint(val.position).x)
+				});
+			}
+		}
+		if (foldedParts.Count > 0)
+		{
+			unfoldProgress = 0f;
+			PoseFoldedParts();
+		}
+	}
+
+	private void LateUpdate()
+	{
+		if (unfoldProgress < 0f)
+		{
+			return;
+		}
+		if (hasExecutedAfterFire)
+		{
+			unfoldProgress = Mathf.Min(unfoldProgress + Time.deltaTime / Mathf.Max(unfoldTime, 0.01f), 1f);
+		}
+		if (unfoldProgress >= 1f)
+		{
+			FinishUnfold();
+		}
+		else
+		{
+			PoseFoldedParts();
+		}
+	}
+
+	private void PoseFoldedParts()
+	{
+		if ((Object)(object)aircraft == (Object)null)
+		{
+			return;
+		}
+		Vector3 forward = ((Component)aircraft).transform.forward;
+		float num = foldAngle * (1f - Mathf.SmoothStep(0f, 1f, unfoldProgress));
+		foreach (FoldedPart foldedPart in foldedParts)
+		{
+			if (!((Object)(object)foldedPart.clone == (Object)null) && !((Object)(object)foldedPart.source == (Object)null) && !((Object)(object)foldedPart.pivot == (Object)null))
+			{
+				Quaternion val = Quaternion.AngleAxis(foldedPart.sign * num, forward);
+				Vector3 position = foldedPart.pivot.position;
+				foldedPart.clone.SetPositionAndRotation(position + val * (foldedPart.source.position - position), val * foldedPart.source.rotation);
+				foldedPart.clone.localScale = foldedPart.source.lossyScale;
+				foldedPart.cloneRenderer.sharedMaterials = foldedPart.sourceRenderer.sharedMaterials;
+			}
+		}
+	}
+
+	private void FinishUnfold()
+	{
+		unfoldProgress = -1f;
+		foreach (Renderer item in objectsToShowAfterLaunch)
+		{
+			if (item != null)
+			{
+				item.enabled = true;
+			}
+		}
+		foreach (FoldedPart foldedPart in foldedParts)
+		{
+			if ((Object)(object)foldedPart.clone != (Object)null)
+			{
+				Object.Destroy((Object)(object)((Component)foldedPart.clone).gameObject);
+			}
+		}
+		foldedParts.Clear();
+	}
+
 	private void AfterFire()
 	{
-		if (objectsToShowAfterLaunch == null)
+		if (objectsToShowAfterLaunch == null || foldedParts.Count > 0)
 		{
 			return;
 		}
@@ -475,6 +660,10 @@ public class AircraftLaunchBooster : MonoBehaviour
 	private void OnDestroy()
 	{
 		Register(add: false);
+		if (foldedParts.Count > 0)
+		{
+			FinishUnfold();
+		}
 		if (!hasDetached && (Object)(object)aircraft != (Object)null)
 		{
 			isFiring = false;

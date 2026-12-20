@@ -96,6 +96,34 @@ internal static class HydraPatches
 		}
 	}
 
+	[HarmonyPatch(typeof(WeaponManager), "Fire")]
+	private static class WeaponManagerFirePatch
+	{
+		private static bool Prefix(Aircraft ___aircraft)
+		{
+			return !AircraftLaunchBooster.IsSledAttached(___aircraft);
+		}
+	}
+
+	[HarmonyPatch(typeof(WeaponManager), "FireGuns")]
+	private static class WeaponManagerFireGunsPatch
+	{
+		private static bool Prefix(Aircraft ___aircraft)
+		{
+			return !AircraftLaunchBooster.IsSledAttached(___aircraft);
+		}
+	}
+
+	[HarmonyPatch(typeof(Hardpoint), "SpringOpenBayDoors")]
+	private static class HardpointSpringOpenBayDoorsPatch
+	{
+		private static bool Prefix(Hardpoint __instance)
+		{
+			WeaponMount weaponMount = __instance.GetMount().WeaponMount;
+			return (Object)(object)weaponMount == (Object)null || weaponMount.jsonKey != "P_MiniDrone1_gunpod";
+		}
+	}
+
 	[HarmonyPatch(typeof(FactionHQ), "DeployAIAircraft")]
 	private static class AIAircraftLimitPatch
 	{

@@ -49,7 +49,8 @@ public class AircraftLaunchPlatform : MonoBehaviour
 		{
 			return;
 		}
-		if ((compatibleHangarUnitJson.Contains(aircraft.NetworkspawningHangar?.attachedUnit?.definition?.jsonKey) & aircraft.spawnedInPosition) && (int)GameManager.gameState != 4 && ((Unit)aircraft).radarAlt < ((UnitDefinition)aircraft.definition).spawnOffset.y + 10f)
+		AircraftLaunchBooster.TryGetSpawnHangarKey(aircraft, out var key);
+		if ((compatibleHangarUnitJson.Contains(key) & aircraft.spawnedInPosition) && (int)GameManager.gameState != 4 && ((Unit)aircraft).radarAlt < ((UnitDefinition)aircraft.definition).spawnOffset.y + 10f)
 		{
 			conditionsMet = true;
 			truckRenderers = ((Component)this).GetComponentsInChildren<MeshRenderer>(true);
