@@ -27,8 +27,12 @@ internal static class HydraPatches
 	{
 		private static void Prefix(GameObject prefab, ref GlobalPosition globalPosition, ref Quaternion rotation, Hangar spawningHangar)
 		{
+			if ((Object)spawningHangar == (Object)null)
+			{
+				return;
+			}
 			Aircraft component = prefab.GetComponent<Aircraft>();
-			if ((Object)component != (Object)null && IsHydra(component.definition) && (Object)spawningHangar != (Object)null)
+			if ((Object)component != (Object)null && IsHydra(component.definition))
 			{
 				Vector3 offset = SpawnOffset(spawningHangar);
 				globalPosition += offset;

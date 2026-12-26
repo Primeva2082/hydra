@@ -140,6 +140,14 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private float afterFireTimer;
 
+	private Hangar spawnHangar;
+
+	private float doorWaitTimer;
+
+	private static readonly Dictionary<Aircraft, Hangar> spawnHangars = new Dictionary<Aircraft, Hangar>();
+
+	private static readonly List<Aircraft> pruneList = new List<Aircraft>();
+
 	private void Start()
 	{
 		if ((Object)aircraft == (Object)null || (Object)aircraft.definition == (Object)null)
@@ -149,6 +157,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		aircraftMass = ((UnitDefinition)aircraft.definition).mass;
 		if (TryGetSpawnHangarKey(aircraft, out var key))
 		{
+			spawnHangars.TryGetValue(aircraft, out spawnHangar);
 			if (((NetworkBehaviour)aircraft).IsServer)
 			{
 				aircraft.NetworkspawningHangar = null;
@@ -193,7 +202,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 				}
 				CreateFoldedParts();
 			}
-			if (delayTimer <= 0f)
+			if (delayTimer <= 0f && DoorsOpen())
 			{
 				StartFiring();
 			}
@@ -211,7 +220,11 @@ public class AircraftLaunchBooster : MonoBehaviour
 			delayTimer -= Time.deltaTime;
 			if (delayTimer <= 0f)
 			{
-				StartFiring();
+				doorWaitTimer += Time.deltaTime;
+				if (DoorsOpen() || doorWaitTimer > 15f)
+				{
+					StartFiring();
+				}
 			}
 		}
 		if (isFiring && !hasExecutedAfterFire)
@@ -223,6 +236,15 @@ public class AircraftLaunchBooster : MonoBehaviour
 				hasExecutedAfterFire = true;
 			}
 		}
+	}
+
+	private bool DoorsOpen()
+	{
+		if ((Object)spawnHangar == (Object)null || spawnHangar.doors == null || spawnHangar.doors.Length == 0)
+		{
+			return true;
+		}
+		return spawnHangar.NetworkdoorState.openAmount >= 0.95f;
 	}
 
 	private void StartFiring()
@@ -263,25 +285,35 @@ public class AircraftLaunchBooster : MonoBehaviour
 		{
 			return false;
 		}
-		if ((Object)aircraft.NetworkspawningHangar != (Object)null)
+		Hangar hangar = aircraft.NetworkspawningHangar;
+		if ((Object)hangar != (Object)null)
 		{
-			List<Aircraft> list = new List<Aircraft>();
-			foreach (Aircraft key2 in spawnHangarKeys.Keys)
+			if (!spawnHangars.TryGetValue(aircraft, out var value) || (Object)value != (Object)hangar)
 			{
-				if ((Object)key2 == (Object)null)
-				{
-					list.Add(key2);
-				}
+				Prune();
+				spawnHangarKeys[aircraft] = hangar.attachedUnit?.definition?.jsonKey;
+				spawnHangars[aircraft] = hangar;
 			}
-			foreach (Aircraft item in list)
-			{
-				spawnHangarKeys.Remove(item);
-			}
-			key = aircraft.NetworkspawningHangar.attachedUnit?.definition?.jsonKey;
-			spawnHangarKeys[aircraft] = key;
-			return true;
 		}
 		return spawnHangarKeys.TryGetValue(aircraft, out key);
+	}
+
+	private static void Prune()
+	{
+		pruneList.Clear();
+		foreach (Aircraft key in spawnHangarKeys.Keys)
+		{
+			if ((Object)key == (Object)null)
+			{
+				pruneList.Add(key);
+			}
+		}
+		foreach (Aircraft item in pruneList)
+		{
+			spawnHangarKeys.Remove(item);
+			spawnHangars.Remove(item);
+		}
+		pruneList.Clear();
 	}
 
 	public static void RememberSpawnHangar(Aircraft aircraft)
@@ -291,18 +323,12 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	public static bool IsLaunchSpawn(Aircraft aircraft)
 	{
-		if ((int)GameManager.gameState == 4)
+		if ((int)GameManager.gameState == 4 || !((Unit)aircraft).networked)
 		{
 			return false;
 		}
-		Vector3 position = ((Component)aircraft).transform.position;
-		float num = (position - Datum.origin.position).y;
-		RaycastHit val = default(RaycastHit);
-		if (Physics.Linecast(position, position - Vector3.up * 10000f, out val, PhysicsLayers.StaticsMask.value | PhysicsLayers.ShipsMask.value))
-		{
-			num = val.distance;
-		}
-		return num - ((UnitDefinition)aircraft.definition).spawnOffset.y < 10f;
+		TryGetSpawnHangarKey(aircraft, out var _);
+		return spawnHangars.ContainsKey(aircraft);
 	}
 
 	public static bool IsSledAttached(Aircraft aircraft)
