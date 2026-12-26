@@ -144,6 +144,8 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private float doorWaitTimer;
 
+	private bool waitForDoors;
+
 	private static readonly Dictionary<Aircraft, Hangar> spawnHangars = new Dictionary<Aircraft, Hangar>();
 
 	private static readonly List<Aircraft> pruneList = new List<Aircraft>();
@@ -170,6 +172,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 			if (delayHangarUnitJson != null && delayHangarUnitJson.Contains(key))
 			{
 				delayTimer = delayTimerForHangarUnit;
+				waitForDoors = true;
 			}
 			if (objectsToShowAfterLaunchCompatibleHangarUnitJson != null && !objectsToShowAfterLaunchCompatibleHangarUnitJson.Contains(key))
 			{
@@ -240,7 +243,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private bool DoorsOpen()
 	{
-		if ((Object)spawnHangar == (Object)null || spawnHangar.doors == null || spawnHangar.doors.Length == 0)
+		if (!waitForDoors || (Object)spawnHangar == (Object)null || spawnHangar.doors == null || spawnHangar.doors.Length == 0)
 		{
 			return true;
 		}
