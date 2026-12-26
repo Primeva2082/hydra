@@ -35,16 +35,16 @@ public class MountedPose : MonoBehaviour
 		foreach (Transform item in ((Component)this).transform)
 		{
 			Transform val = item;
-			if ((Object)(object)val != (Object)(object)pose)
+			if ((Object)val != (Object)pose)
 			{
-				Object.Destroy((Object)(object)((Component)val).gameObject);
+				Object.Destroy((Object)((Component)val).gameObject);
 			}
 		}
 	}
 
 	private void Update()
 	{
-		if ((Object)(object)mountedUnit == (Object)null)
+		if ((Object)mountedUnit == (Object)null)
 		{
 			return;
 		}

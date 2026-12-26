@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection.Emit;
 using HarmonyLib;
+using Mirage;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -14,29 +15,9 @@ internal static class HydraPatches
 	{
 		private static void Postfix(Aircraft __instance)
 		{
-			if ((Object)(object)__instance != (Object)null && ((UnitDefinition)__instance.definition).jsonKey == "P_MiniDrone1" && ((Unit)__instance).radarAlt < ((UnitDefinition)__instance.definition).spawnOffset.y + 10f)
+			if ((Object)__instance != (Object)null && ((UnitDefinition)__instance.definition).jsonKey == "P_MiniDrone1" && ((Unit)__instance).radarAlt < ((UnitDefinition)__instance.definition).spawnOffset.y + 10f)
 			{
 				((Unit)__instance).radarAlt = ((UnitDefinition)__instance.definition).spawnOffset.y + 2f;
-			}
-		}
-	}
-
-	[HarmonyPatch(typeof(Hangar), "SpawnAircraft")]
-	private static class HangarSpawnAircraftPatch
-	{
-		private static void Prefix(Hangar __instance, AircraftDefinition definition)
-		{
-			if (((UnitDefinition)definition).jsonKey == "P_MiniDrone1" && truckSpawnJsons.Contains(__instance.attachedUnit.definition.jsonKey))
-			{
-				((UnitDefinition)definition).spawnOffset.y += 1.7f;
-			}
-		}
-
-		private static void Postfix(Hangar __instance, AircraftDefinition definition)
-		{
-			if (((UnitDefinition)definition).jsonKey == "P_MiniDrone1" && truckSpawnJsons.Contains(__instance.attachedUnit.definition.jsonKey))
-			{
-				((UnitDefinition)definition).spawnOffset.y -= 1.7f;
 			}
 		}
 	}
@@ -44,26 +25,71 @@ internal static class HydraPatches
 	[HarmonyPatch(typeof(Spawner), "SpawnAircraft")]
 	private static class SpawnerSpawnAircraftPatch
 	{
-		private static void Prefix(GameObject prefab, ref Quaternion rotation, Hangar spawningHangar)
+		private static void Prefix(GameObject prefab, ref GlobalPosition globalPosition, ref Quaternion rotation, Hangar spawningHangar)
 		{
 			Aircraft component = prefab.GetComponent<Aircraft>();
-			if ((Object)(object)component != (Object)null && (Object)(object)component.definition != (Object)null && ((UnitDefinition)component.definition).jsonKey == "P_MiniDrone1" && (Object)(object)spawningHangar != (Object)null && reverseSpawnJsons.Contains(spawningHangar.attachedUnit.definition.jsonKey))
+			if ((Object)component != (Object)null && IsHydra(component.definition) && (Object)spawningHangar != (Object)null)
 			{
-				rotation *= Quaternion.Euler(0f, 180f, 0f);
+				Vector3 offset = SpawnOffset(spawningHangar);
+				globalPosition += offset;
+				rotation *= SpawnRotation(spawningHangar);
 			}
 		}
 	}
 
-	[HarmonyPatch(typeof(Airbase.Runway), "IsSuitable")]
-	private static class RunwayIsSuitablePatch
+	[HarmonyPatch(typeof(Aircraft), "OnStartClient")]
+	private static class AircraftOnStartClientPatch
 	{
-		private static void Prefix(ref RunwayQuery query)
+		private static void Postfix(Aircraft __instance)
 		{
-			if (Mathf.Approximately(query.LandingSpeed, 59.8765f))
+			if (!IsHydra(__instance.definition))
 			{
-				query.LandingSpeed = 0f;
+				return;
+			}
+			AircraftLaunchBooster.RememberSpawnHangar(__instance);
+			Hangar hangar = __instance.NetworkspawningHangar;
+			if (!((NetworkBehaviour)__instance).IsServer && (Object)hangar != (Object)null)
+			{
+				Transform spawnTransform = hangar.GetSpawnTransform();
+				Vector3 position = spawnTransform.position + spawnTransform.up * ((UnitDefinition)__instance.definition).spawnOffset.y + spawnTransform.forward * ((UnitDefinition)__instance.definition).spawnOffset.z + SpawnOffset(hangar);
+				Quaternion rotation = spawnTransform.rotation * Quaternion.Euler(__instance.definition.restRotation) * SpawnRotation(hangar);
+				((Component)__instance).transform.SetPositionAndRotation(position, rotation);
+				((Unit)__instance).rb.MovePosition(position);
+				((Unit)__instance).rb.MoveRotation(rotation);
 			}
 		}
+	}
+
+	private static bool IsHydra(AircraftDefinition definition)
+	{
+		if ((Object)definition != (Object)null)
+		{
+			return ((UnitDefinition)definition).jsonKey == "P_MiniDrone1";
+		}
+		return false;
+	}
+
+	private static string HangarKey(Hangar hangar)
+	{
+		return hangar.attachedUnit?.definition?.jsonKey;
+	}
+
+	private static Vector3 SpawnOffset(Hangar hangar)
+	{
+		if (truckSpawnJsons.Contains(HangarKey(hangar)))
+		{
+			return hangar.GetSpawnTransform().up * 1.7f;
+		}
+		return Vector3.zero;
+	}
+
+	private static Quaternion SpawnRotation(Hangar hangar)
+	{
+		if (reverseSpawnJsons.Contains(HangarKey(hangar)))
+		{
+			return Quaternion.Euler(0f, 180f, 0f);
+		}
+		return Quaternion.identity;
 	}
 
 	[HarmonyPatch(typeof(Aircraft), "SetGear", new Type[] { typeof(bool) })]
@@ -84,12 +110,24 @@ internal static class HydraPatches
 		}
 	}
 
+	[HarmonyPatch(typeof(AIPilotTaxiState), "EnterState")]
+	private static class AIPilotTaxiStateEnterStatePatch
+	{
+		private static void Postfix(AIPilotTaxiState __instance, Pilot pilot)
+		{
+			if ((Object)pilot.aircraft != (Object)null && ((UnitDefinition)pilot.aircraft.definition).jsonKey == "P_MiniDrone1" && pilot.flightInfo.HasTakenOff)
+			{
+				__instance.disembarking = true;
+			}
+		}
+	}
+
 	[HarmonyPatch(typeof(Pilot), "TakeGForceDamage")]
 	private static class PilotTakeGForceDamagePatch
 	{
 		private static void Prefix(Pilot __instance, ref float sqrGForces)
 		{
-			if ((Object)(object)__instance.aircraft != (Object)null && ((UnitDefinition)__instance.aircraft.definition).jsonKey == "P_MiniDrone1")
+			if ((Object)__instance.aircraft != (Object)null && ((UnitDefinition)__instance.aircraft.definition).jsonKey == "P_MiniDrone1")
 			{
 				sqrGForces /= 5f;
 			}
@@ -114,16 +152,6 @@ internal static class HydraPatches
 		}
 	}
 
-	[HarmonyPatch(typeof(Hardpoint), "SpringOpenBayDoors")]
-	private static class HardpointSpringOpenBayDoorsPatch
-	{
-		private static bool Prefix(Hardpoint __instance)
-		{
-			WeaponMount weaponMount = __instance.GetMount().WeaponMount;
-			return (Object)(object)weaponMount == (Object)null || weaponMount.jsonKey != "P_MiniDrone1_gunpod";
-		}
-	}
-
 	[HarmonyPatch(typeof(FactionHQ), "DeployAIAircraft")]
 	private static class AIAircraftLimitPatch
 	{
@@ -132,10 +160,10 @@ internal static class HydraPatches
 			List<CodeInstruction> list = new List<CodeInstruction>(instructions);
 			for (int i = 0; i < list.Count - 1; i++)
 			{
-				if (list[i].Calls(AccessTools.PropertyGetter(typeof(List<Aircraft>), "Count")) && list[i + 1].opcode == OpCodes.Conv_R4)
+				if (CodeInstructionExtensions.Calls(list[i], AccessTools.PropertyGetter(typeof(List<Aircraft>), "Count")) && list[i + 1].opcode == OpCodes.Conv_R4)
 				{
 					list[i].opcode = OpCodes.Call;
-					list[i].operand = AccessTools.Method(typeof(AIAircraftLimitPatch), "Slots");
+					list[i].operand = AccessTools.Method(typeof(AIAircraftLimitPatch), "Slots", (Type[])null, (Type[])null);
 					list[i + 1].opcode = OpCodes.Nop;
 					break;
 				}
@@ -145,12 +173,12 @@ internal static class HydraPatches
 
 		private static float Slots(List<Aircraft> aircraft)
 		{
-			float slots = 0f;
+			float num = 0f;
 			foreach (Aircraft item in aircraft)
 			{
-				slots += ((Object)(object)item != (Object)null && (Object)(object)item.definition != (Object)null && ((UnitDefinition)item.definition).jsonKey == "P_MiniDrone1") ? 0.25f : 1f;
+				num += (((Object)item != (Object)null && (Object)item.definition != (Object)null && ((UnitDefinition)item.definition).jsonKey == "P_MiniDrone1") ? 0.25f : 1f);
 			}
-			return slots;
+			return num;
 		}
 	}
 

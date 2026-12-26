@@ -1,10 +1,26 @@
 using System.Collections.Generic;
+using Mirage;
 using UnityEngine;
 
 namespace Hydra;
 
 public class AircraftLaunchBooster : MonoBehaviour
 {
+	private struct FoldedPart
+	{
+		public Transform source;
+
+		public Renderer sourceRenderer;
+
+		public Transform clone;
+
+		public Renderer cloneRenderer;
+
+		public Transform pivot;
+
+		public float sign;
+	}
+
 	[SerializeField]
 	private Aircraft aircraft;
 
@@ -90,21 +106,6 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private float unfoldProgress = -1f;
 
-	private struct FoldedPart
-	{
-		public Transform source;
-
-		public Renderer sourceRenderer;
-
-		public Transform clone;
-
-		public Renderer cloneRenderer;
-
-		public Transform pivot;
-
-		public float sign;
-	}
-
 	private static readonly Dictionary<Aircraft, int> attachedSleds = new Dictionary<Aircraft, int>();
 
 	private static readonly Dictionary<Aircraft, string> spawnHangarKeys = new Dictionary<Aircraft, string>();
@@ -141,17 +142,20 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private void Start()
 	{
-		if ((Object)(object)aircraft == (Object)null || (Object)(object)aircraft.definition == (Object)null)
+		if ((Object)aircraft == (Object)null || (Object)aircraft.definition == (Object)null)
 		{
 			return;
 		}
 		aircraftMass = ((UnitDefinition)aircraft.definition).mass;
 		if (TryGetSpawnHangarKey(aircraft, out var key))
 		{
-			aircraft.NetworkspawningHangar = null;
+			if (((NetworkBehaviour)aircraft).IsServer)
+			{
+				aircraft.NetworkspawningHangar = null;
+			}
 			if (skipHangarUnitJson != null && skipHangarUnitJson.Contains(key))
 			{
-				Object.Destroy((Object)(object)((Component)this).gameObject);
+				Object.Destroy((Object)((Component)this).gameObject);
 				return;
 			}
 			if (delayHangarUnitJson != null && delayHangarUnitJson.Contains(key))
@@ -164,9 +168,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 			}
 		}
 		initialYawAngle = ((Component)this).transform.eulerAngles.y;
-		bool spawnedInPosition = aircraft.spawnedInPosition;
-		bool flag = ((Unit)aircraft).radarAlt < ((UnitDefinition)aircraft.definition).spawnOffset.y + 10f;
-		if (spawnedInPosition && (int)GameManager.gameState != 4 && flag)
+		if (IsLaunchSpawn(aircraft))
 		{
 			activated = true;
 			Register(add: true);
@@ -184,7 +186,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 			{
 				foreach (Renderer item in objectsToShowAfterLaunch)
 				{
-					if ((Object)(object)item != (Object)null)
+					if ((Object)item != (Object)null)
 					{
 						item.enabled = false;
 					}
@@ -198,7 +200,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		}
 		else
 		{
-			Object.Destroy((Object)(object)((Component)this).gameObject);
+			Object.Destroy((Object)((Component)this).gameObject);
 		}
 	}
 
@@ -227,27 +229,27 @@ public class AircraftLaunchBooster : MonoBehaviour
 	{
 		isFiring = true;
 		ParticleSystem[] array = particleSystems;
-		foreach (ParticleSystem obj in array)
+		foreach (ParticleSystem val in array)
 		{
-			if (obj != null)
+			if ((Object)(object)val != (Object)null)
 			{
-				obj.Play();
+				val.Play();
 			}
 		}
 		AudioSource[] array2 = audioSources;
-		foreach (AudioSource obj2 in array2)
+		foreach (AudioSource val2 in array2)
 		{
-			if (obj2 != null)
+			if ((Object)(object)val2 != (Object)null)
 			{
-				obj2.Play();
+				val2.Play();
 			}
 		}
 		Light[] array3 = lights;
-		foreach (Light val in array3)
+		foreach (Light val3 in array3)
 		{
-			if (val != null)
+			if ((Object)(object)val3 != (Object)null)
 			{
-				((Behaviour)val).enabled = true;
+				((Behaviour)val3).enabled = true;
 			}
 		}
 		afterFireTimer = afterFireDelay;
@@ -257,16 +259,16 @@ public class AircraftLaunchBooster : MonoBehaviour
 	public static bool TryGetSpawnHangarKey(Aircraft aircraft, out string key)
 	{
 		key = null;
-		if ((Object)(object)aircraft == (Object)null)
+		if ((Object)aircraft == (Object)null)
 		{
 			return false;
 		}
-		if ((Object)(object)aircraft.NetworkspawningHangar != (Object)null)
+		if ((Object)aircraft.NetworkspawningHangar != (Object)null)
 		{
 			List<Aircraft> list = new List<Aircraft>();
 			foreach (Aircraft key2 in spawnHangarKeys.Keys)
 			{
-				if ((Object)(object)key2 == (Object)null)
+				if ((Object)key2 == (Object)null)
 				{
 					list.Add(key2);
 				}
@@ -282,9 +284,30 @@ public class AircraftLaunchBooster : MonoBehaviour
 		return spawnHangarKeys.TryGetValue(aircraft, out key);
 	}
 
+	public static void RememberSpawnHangar(Aircraft aircraft)
+	{
+		TryGetSpawnHangarKey(aircraft, out var _);
+	}
+
+	public static bool IsLaunchSpawn(Aircraft aircraft)
+	{
+		if ((int)GameManager.gameState == 4)
+		{
+			return false;
+		}
+		Vector3 position = ((Component)aircraft).transform.position;
+		float num = (position - Datum.origin.position).y;
+		RaycastHit val = default(RaycastHit);
+		if (Physics.Linecast(position, position - Vector3.up * 10000f, out val, PhysicsLayers.StaticsMask.value | PhysicsLayers.ShipsMask.value))
+		{
+			num = val.distance;
+		}
+		return num - ((UnitDefinition)aircraft.definition).spawnOffset.y < 10f;
+	}
+
 	public static bool IsSledAttached(Aircraft aircraft)
 	{
-		if ((Object)(object)aircraft != (Object)null && attachedSleds.TryGetValue(aircraft, out var value))
+		if ((Object)aircraft != (Object)null && attachedSleds.TryGetValue(aircraft, out var value))
 		{
 			return value > 0;
 		}
@@ -293,7 +316,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private void Register(bool add)
 	{
-		if (!((Object)(object)aircraft == (Object)null) && registered != add)
+		if (!((Object)aircraft == (Object)null) && registered != add)
 		{
 			registered = add;
 			attachedSleds.TryGetValue(aircraft, out var value);
@@ -326,14 +349,17 @@ public class AircraftLaunchBooster : MonoBehaviour
 		}
 		else
 		{
-			if (hasDetached || (Object)(object)aircraft == (Object)null || !isFiring || (Object)(object)((Unit)aircraft).rb == (Object)null)
+			if (hasDetached || (Object)aircraft == (Object)null || !isFiring || (Object)((Unit)aircraft).rb == (Object)null)
 			{
 				return;
 			}
-			Vector3 forward = ((Component)this).transform.forward;
-			Vector3 position = ((Component)this).transform.position;
-			((Unit)aircraft).rb.AddForceAtPosition(thrust * forward, position);
-			ApplyGyroForce(((Unit)aircraft).rb);
+			if (((Unit)aircraft).LocalSim)
+			{
+				Vector3 forward = ((Component)this).transform.forward;
+				Vector3 position = ((Component)this).transform.position;
+				((Unit)aircraft).rb.AddForceAtPosition(thrust * forward, position);
+				ApplyGyroForce(((Unit)aircraft).rb);
+			}
 			if (currentBurnTime > 0f)
 			{
 				currentBurnTime -= Time.fixedDeltaTime;
@@ -350,7 +376,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		Quaternion val = Quaternion.Euler(targetPitchAngle, initialYawAngle, 0f);
 		Quaternion rotation = ((Component)aircraft).transform.rotation;
 		Quaternion val2 = val * Quaternion.Inverse(rotation);
-		float num = default(float);
+		float num = 0f;
 		Vector3 val3 = default(Vector3);
 		val2.ToAngleAxis(out num, out val3);
 		if (num > 180f)
@@ -375,45 +401,46 @@ public class AircraftLaunchBooster : MonoBehaviour
 		Transform transform = ((Component)aircraft).transform;
 		foreach (Renderer item in objectsToShowAfterLaunch)
 		{
-			MeshFilter meshFilter = default(MeshFilter);
-			if (!(item is MeshRenderer) || !((Component)item).TryGetComponent<MeshFilter>(out meshFilter) || (Object)(object)meshFilter.sharedMesh == (Object)null)
+			MeshFilter val = null;
+			if (!(item is MeshRenderer) || !((Component)item).TryGetComponent<MeshFilter>(out val) || (Object)val.sharedMesh == (Object)null)
 			{
 				continue;
 			}
 			Transform transform2 = ((Component)item).transform;
-			float x = transform.InverseTransformPoint(transform2.TransformPoint(meshFilter.sharedMesh.bounds.center)).x;
-			Transform val = null;
+			Bounds bounds = val.sharedMesh.bounds;
+			float x = transform.InverseTransformPoint(transform2.TransformPoint(bounds.center)).x;
+			Transform val2 = null;
 			float num = float.MaxValue;
 			Transform[] array = foldPivots;
-			foreach (Transform val2 in array)
+			foreach (Transform val3 in array)
 			{
-				if (!((Object)(object)val2 == (Object)null))
+				if (!((Object)val3 == (Object)null))
 				{
-					float x2 = transform.InverseTransformPoint(val2.position).x;
+					float x2 = transform.InverseTransformPoint(val3.position).x;
 					if (Mathf.Sign(x2) == Mathf.Sign(x) && Mathf.Abs(x2 - x) < num)
 					{
 						num = Mathf.Abs(x2 - x);
-						val = val2;
+						val2 = val3;
 					}
 				}
 			}
-			if (!((Object)(object)val == (Object)null))
+			if (!((Object)val2 == (Object)null))
 			{
-				GameObject val3 = new GameObject(((Object)item).name + "_folded");
-				val3.layer = ((Component)item).gameObject.layer;
-				val3.transform.SetParent(transform, false);
-				val3.AddComponent<MeshFilter>().sharedMesh = meshFilter.sharedMesh;
-				MeshRenderer val4 = val3.AddComponent<MeshRenderer>();
-				((Renderer)val4).shadowCastingMode = item.shadowCastingMode;
-				((Renderer)val4).sharedMaterials = item.sharedMaterials;
+				GameObject val4 = new GameObject(((Object)item).name + "_folded");
+				val4.layer = ((Component)item).gameObject.layer;
+				val4.transform.SetParent(transform, false);
+				val4.AddComponent<MeshFilter>().sharedMesh = val.sharedMesh;
+				MeshRenderer val5 = val4.AddComponent<MeshRenderer>();
+				((Renderer)val5).shadowCastingMode = item.shadowCastingMode;
+				((Renderer)val5).sharedMaterials = item.sharedMaterials;
 				foldedParts.Add(new FoldedPart
 				{
 					source = transform2,
 					sourceRenderer = item,
-					clone = val3.transform,
-					cloneRenderer = (Renderer)(object)val4,
-					pivot = val,
-					sign = Mathf.Sign(transform.InverseTransformPoint(val.position).x)
+					clone = val4.transform,
+					cloneRenderer = (Renderer)val5,
+					pivot = val2,
+					sign = Mathf.Sign(transform.InverseTransformPoint(val2.position).x)
 				});
 			}
 		}
@@ -426,27 +453,26 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		if (unfoldProgress < 0f)
+		if (!(unfoldProgress < 0f))
 		{
-			return;
-		}
-		if (hasExecutedAfterFire)
-		{
-			unfoldProgress = Mathf.Min(unfoldProgress + Time.deltaTime / Mathf.Max(unfoldTime, 0.01f), 1f);
-		}
-		if (unfoldProgress >= 1f)
-		{
-			FinishUnfold();
-		}
-		else
-		{
-			PoseFoldedParts();
+			if (hasExecutedAfterFire)
+			{
+				unfoldProgress = Mathf.Min(unfoldProgress + Time.deltaTime / Mathf.Max(unfoldTime, 0.01f), 1f);
+			}
+			if (unfoldProgress >= 1f)
+			{
+				FinishUnfold();
+			}
+			else
+			{
+				PoseFoldedParts();
+			}
 		}
 	}
 
 	private void PoseFoldedParts()
 	{
-		if ((Object)(object)aircraft == (Object)null)
+		if ((Object)aircraft == (Object)null)
 		{
 			return;
 		}
@@ -454,7 +480,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		float num = foldAngle * (1f - Mathf.SmoothStep(0f, 1f, unfoldProgress));
 		foreach (FoldedPart foldedPart in foldedParts)
 		{
-			if (!((Object)(object)foldedPart.clone == (Object)null) && !((Object)(object)foldedPart.source == (Object)null) && !((Object)(object)foldedPart.pivot == (Object)null))
+			if (!((Object)foldedPart.clone == (Object)null) && !((Object)foldedPart.source == (Object)null) && !((Object)foldedPart.pivot == (Object)null))
 			{
 				Quaternion val = Quaternion.AngleAxis(foldedPart.sign * num, forward);
 				Vector3 position = foldedPart.pivot.position;
@@ -470,16 +496,16 @@ public class AircraftLaunchBooster : MonoBehaviour
 		unfoldProgress = -1f;
 		foreach (Renderer item in objectsToShowAfterLaunch)
 		{
-			if (item != null)
+			if ((Object)(object)item != (Object)null)
 			{
 				item.enabled = true;
 			}
 		}
 		foreach (FoldedPart foldedPart in foldedParts)
 		{
-			if ((Object)(object)foldedPart.clone != (Object)null)
+			if ((Object)foldedPart.clone != (Object)null)
 			{
-				Object.Destroy((Object)(object)((Component)foldedPart.clone).gameObject);
+				Object.Destroy((Object)((Component)foldedPart.clone).gameObject);
 			}
 		}
 		foldedParts.Clear();
@@ -493,7 +519,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		}
 		foreach (Renderer item in objectsToShowAfterLaunch)
 		{
-			if (item != null)
+			if ((Object)(object)item != (Object)null)
 			{
 				item.enabled = true;
 			}
@@ -507,7 +533,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		ParticleSystem[] array = particleSystems;
 		foreach (ParticleSystem val in array)
 		{
-			if (!((Object)(object)val == (Object)null))
+			if (!((Object)val == (Object)null))
 			{
 				val.Stop();
 				ParticleSystem.EmissionModule emission = val.emission;
@@ -517,16 +543,16 @@ public class AircraftLaunchBooster : MonoBehaviour
 		AudioSource[] array2 = audioSources;
 		foreach (AudioSource val2 in array2)
 		{
-			if (!((Object)(object)val2 == (Object)null))
+			if (!((Object)val2 == (Object)null))
 			{
 				val2.Stop();
-				Object.Destroy((Object)(object)val2);
+				Object.Destroy((Object)val2);
 			}
 		}
 		Light[] array3 = lights;
 		foreach (Light val3 in array3)
 		{
-			if ((Object)(object)val3 != (Object)null)
+			if ((Object)val3 != (Object)null)
 			{
 				val3.intensity = 0f;
 			}
@@ -543,9 +569,9 @@ public class AircraftLaunchBooster : MonoBehaviour
 		hasDetached = true;
 		Register(add: false);
 		int num;
-		if ((Object)(object)aircraft != (Object)null)
+		if ((Object)aircraft != (Object)null)
 		{
-			num = (((Object)(object)((Unit)aircraft).rb != (Object)null) ? 1 : 0);
+			num = (((Object)((Unit)aircraft).rb != (Object)null) ? 1 : 0);
 			if (num != 0)
 			{
 				separationLocalPos = ((Component)aircraft).transform.InverseTransformPoint(((Component)this).transform.position);
@@ -572,7 +598,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		{
 			Release(Vector3.zero, Vector3.zero);
 		}
-		Object.Destroy((Object)(object)((Component)this).gameObject, despawnDelay);
+		Object.Destroy((Object)((Component)this).gameObject, despawnDelay);
 	}
 
 	private void IgnoreAircraftCollisions()
@@ -581,7 +607,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		List<Collider> list = new List<Collider>(((Component)aircraft).GetComponentsInChildren<Collider>(true));
 		foreach (UnitPart item in ((Unit)aircraft).partLookup)
 		{
-			if ((Object)(object)item != (Object)null)
+			if ((Object)item != (Object)null)
 			{
 				list.AddRange(((Component)item).GetComponentsInChildren<Collider>(true));
 			}
@@ -591,7 +617,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		{
 			foreach (Collider item2 in list)
 			{
-				if ((Object)(object)val != (Object)null && (Object)(object)item2 != (Object)null && !((Component)item2).transform.IsChildOf(((Component)this).transform))
+				if ((Object)val != (Object)null && (Object)item2 != (Object)null && !((Component)item2).transform.IsChildOf(((Component)this).transform))
 				{
 					Physics.IgnoreCollision(val, item2, true);
 				}
@@ -601,7 +627,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 
 	private void Separate()
 	{
-		if ((Object)(object)aircraft == (Object)null || (Object)(object)((Unit)aircraft).rb == (Object)null)
+		if ((Object)aircraft == (Object)null || (Object)((Unit)aircraft).rb == (Object)null)
 		{
 			separationTimer = -1f;
 			Release(Vector3.zero, Vector3.zero);
@@ -630,7 +656,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 			boosterRB.linearVelocity = velocity;
 			boosterRB.angularVelocity = angularVelocity;
 		}
-		else if ((Object)(object)aircraft != (Object)null && (Object)(object)((Unit)aircraft).rb != (Object)null)
+		else if ((Object)aircraft != (Object)null && (Object)((Unit)aircraft).rb != (Object)null)
 		{
 			boosterRB.linearVelocity = ((Unit)aircraft).rb.linearVelocity;
 		}
@@ -642,18 +668,18 @@ public class AircraftLaunchBooster : MonoBehaviour
 		{
 			hasImpacted = true;
 			PlayImpactEffect();
-			Object.Destroy((Object)(object)((Component)this).gameObject);
+			Object.Destroy((Object)((Component)this).gameObject);
 		}
 	}
 
 	private void PlayImpactEffect()
 	{
-		if (!((Object)(object)impactPrefab == (Object)null))
+		if (!((Object)impactPrefab == (Object)null))
 		{
 			GameObject obj = Object.Instantiate<GameObject>(impactPrefab);
 			obj.transform.position = ((Component)this).transform.position;
 			obj.transform.rotation = ((Component)this).transform.rotation;
-			Object.Destroy((Object)(object)obj, 5f);
+			Object.Destroy((Object)obj, 5f);
 		}
 	}
 
@@ -664,7 +690,7 @@ public class AircraftLaunchBooster : MonoBehaviour
 		{
 			FinishUnfold();
 		}
-		if (!hasDetached && (Object)(object)aircraft != (Object)null)
+		if (!hasDetached && (Object)aircraft != (Object)null)
 		{
 			isFiring = false;
 		}

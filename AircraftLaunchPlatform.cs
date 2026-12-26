@@ -45,12 +45,12 @@ public class AircraftLaunchPlatform : MonoBehaviour
 
 	private void Start()
 	{
-		if ((Object)(object)aircraft == (Object)null || (Object)(object)aircraft.definition == (Object)null)
+		if ((Object)aircraft == (Object)null || (Object)aircraft.definition == (Object)null)
 		{
 			return;
 		}
 		AircraftLaunchBooster.TryGetSpawnHangarKey(aircraft, out var key);
-		if ((compatibleHangarUnitJson.Contains(key) & aircraft.spawnedInPosition) && (int)GameManager.gameState != 4 && ((Unit)aircraft).radarAlt < ((UnitDefinition)aircraft.definition).spawnOffset.y + 10f)
+		if (compatibleHangarUnitJson.Contains(key) && AircraftLaunchBooster.IsLaunchSpawn(aircraft))
 		{
 			conditionsMet = true;
 			truckRenderers = ((Component)this).GetComponentsInChildren<MeshRenderer>(true);
@@ -68,7 +68,7 @@ public class AircraftLaunchPlatform : MonoBehaviour
 				initialRotations = (Vector3[])(object)new Vector3[objectsToRotate.Count];
 				for (int j = 0; j < objectsToRotate.Count; j++)
 				{
-					if ((Object)(object)objectsToRotate[j] != (Object)null)
+					if ((Object)objectsToRotate[j] != (Object)null)
 					{
 						initialRotations[j] = objectsToRotate[j].transform.localEulerAngles;
 					}
@@ -111,9 +111,9 @@ public class AircraftLaunchPlatform : MonoBehaviour
 		}
 		foreach (GameObject item in new List<GameObject>(objectsToDisable))
 		{
-			if ((Object)(object)item != (Object)null)
+			if ((Object)item != (Object)null)
 			{
-				Object.Destroy((Object)(object)item);
+				Object.Destroy((Object)item);
 			}
 		}
 		objectsToDisable.Clear();
@@ -126,8 +126,8 @@ public class AircraftLaunchPlatform : MonoBehaviour
 			return;
 		}
 		CameraStateManager i = SceneSingleton<CameraStateManager>.i;
-		Camera val = (((Object)(object)i != (Object)null) ? i.mainCamera : Camera.main);
-		if ((Object)(object)val == (Object)null)
+		Camera val = (((Object)i != (Object)null) ? i.mainCamera : Camera.main);
+		if ((Object)val == (Object)null)
 		{
 			return;
 		}
@@ -135,7 +135,7 @@ public class AircraftLaunchPlatform : MonoBehaviour
 		MeshRenderer[] array = truckRenderers;
 		foreach (MeshRenderer val2 in array)
 		{
-			if (!((Object)(object)val2 == (Object)null))
+			if (!((Object)val2 == (Object)null))
 			{
 				Bounds localBounds = ((Renderer)val2).localBounds;
 				localBounds.Expand(cameraClearance * 2f);
@@ -165,17 +165,17 @@ public class AircraftLaunchPlatform : MonoBehaviour
 			float num2 = Mathf.Clamp01(rotationTimer / rotationDuration);
 			float num3 = Mathf.SmoothStep(0f, 1f, num2);
 			bool flag = true;
-			Vector3 val4 = default(Vector3);
+			Vector3 val = default(Vector3);
 			for (int i = 0; i < num; i++)
 			{
-				GameObject val = objectsToRotate[i];
-				if (!((Object)(object)val == (Object)null))
+				GameObject val2 = objectsToRotate[i];
+				if (!((Object)val2 == (Object)null))
 				{
-					Vector3 val2 = targetLocalRotations[i];
-					Vector3 val3 = initialRotations[i];
-					val4 = new Vector3(Mathf.LerpAngle(val3.x, val2.x, num3), Mathf.LerpAngle(val3.y, val2.y, num3), Mathf.LerpAngle(val3.z, val2.z, num3));
-					val.transform.localEulerAngles = val4;
-					if (!Mathf.Approximately(val4.x, val2.x) || !Mathf.Approximately(val4.y, val2.y) || !Mathf.Approximately(val4.z, val2.z))
+					Vector3 val3 = targetLocalRotations[i];
+					Vector3 val4 = initialRotations[i];
+					val = new Vector3(Mathf.LerpAngle(val4.x, val3.x, num3), Mathf.LerpAngle(val4.y, val3.y, num3), Mathf.LerpAngle(val4.z, val3.z, num3));
+					val2.transform.localEulerAngles = val;
+					if (!Mathf.Approximately(val.x, val3.x) || !Mathf.Approximately(val.y, val3.y) || !Mathf.Approximately(val.z, val3.z))
 					{
 						flag = false;
 					}
@@ -191,7 +191,7 @@ public class AircraftLaunchPlatform : MonoBehaviour
 			for (int j = 0; j < num; j++)
 			{
 				GameObject val5 = objectsToRotate[j];
-				if ((Object)(object)val5 != (Object)null && j < targetLocalRotations.Count)
+				if ((Object)val5 != (Object)null && j < targetLocalRotations.Count)
 				{
 					val5.transform.localEulerAngles = targetLocalRotations[j];
 				}

@@ -18,7 +18,7 @@ public class SkidScrape : MonoBehaviour
 		LandingGear[] array = skids;
 		foreach (LandingGear val in array)
 		{
-			if (!((Object)(object)val == (Object)null) && ((Behaviour)val).enabled)
+			if (!((Object)val == (Object)null) && ((Behaviour)val).enabled)
 			{
 				val.tireNoiseSound.volume = 0f;
 				val.tireSkidSound.volume = 0f;

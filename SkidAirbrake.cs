@@ -114,7 +114,7 @@ public class SkidAirbrake : MonoBehaviour
 			followerPositions[i] = followers[i].localPosition;
 			followerRotations[i] = followers[i].localRotation;
 		}
-		if ((Object)(object)airbrakeSound != (Object)null)
+		if ((Object)airbrakeSound != (Object)null)
 		{
 			((Behaviour)airbrakeSound).enabled = false;
 		}
@@ -132,7 +132,7 @@ public class SkidAirbrake : MonoBehaviour
 		{
 			Pose(flag);
 		}
-		if ((Object)(object)airbrakeSound == (Object)null)
+		if ((Object)airbrakeSound == (Object)null)
 		{
 			return;
 		}
@@ -188,7 +188,7 @@ public class SkidAirbrake : MonoBehaviour
 
 	private void UpdateGauges(bool available)
 	{
-		if (!((Object)(object)aircraft.Player == (Object)null) && ((NetworkBehaviour)aircraft.Player).IsLocalPlayer)
+		if (!((Object)aircraft.Player == (Object)null) && ((NetworkBehaviour)aircraft.Player).IsLocalPlayer)
 		{
 			if (Time.unscaledTime >= nextGaugeSearch)
 			{
@@ -205,17 +205,17 @@ public class SkidAirbrake : MonoBehaviour
 		ThrottleGauge[] array = Object.FindObjectsByType<ThrottleGauge>((FindObjectsSortMode)0);
 		foreach (ThrottleGauge val in array)
 		{
-			if ((Object)(object)val.aircraft == (Object)(object)aircraft)
+			if ((Object)val.aircraft == (Object)aircraft)
 			{
-				list.Add((Component)(object)val);
+				list.Add((Component)val);
 			}
 		}
 		PhysicalThrottleGauge[] array2 = Object.FindObjectsByType<PhysicalThrottleGauge>((FindObjectsSortMode)0);
 		foreach (PhysicalThrottleGauge val2 in array2)
 		{
-			if ((Object)(object)((PhysicalHUDApp)val2).aircraft == (Object)(object)aircraft)
+			if ((Object)((PhysicalHUDApp)val2).aircraft == (Object)aircraft)
 			{
-				list.Add((Component)(object)val2);
+				list.Add((Component)val2);
 			}
 		}
 		return list.ToArray();
@@ -230,8 +230,8 @@ public class SkidAirbrake : MonoBehaviour
 		Component[] array = gauges;
 		foreach (Component val in array)
 		{
-			ThrottleGauge val2 = (ThrottleGauge)(object)((val is ThrottleGauge) ? val : null);
-			if (val2 != null && val2.airbrake != available)
+			ThrottleGauge val2 = (ThrottleGauge)((val is ThrottleGauge) ? val : null);
+			if ((Object)(object)val2 != (Object)null && val2.airbrake != available)
 			{
 				val2.airbrake = available;
 				ThrottleGauge.ThrottleRegion[] throttleRegions = val2.throttleRegions;
@@ -246,8 +246,8 @@ public class SkidAirbrake : MonoBehaviour
 			}
 			else
 			{
-				PhysicalThrottleGauge val4 = (PhysicalThrottleGauge)(object)((val is PhysicalThrottleGauge) ? val : null);
-				if (val4 != null && val4.airbrake != available)
+				PhysicalThrottleGauge val4 = (PhysicalThrottleGauge)((val is PhysicalThrottleGauge) ? val : null);
+				if ((Object)(object)val4 != (Object)null && val4.airbrake != available)
 				{
 					val4.airbrake = available;
 					val4.textThrottlePrev = -1f;
